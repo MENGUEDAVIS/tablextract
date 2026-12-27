@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import { pdfTables } from '../src/pdf/index.ts'
 import { extractPdf } from '../src/pdf/extract.ts'
 
@@ -12,7 +12,7 @@ import { extractPdf } from '../src/pdf/extract.ts'
 // The browser gets the repo's (patched) node_modules/pdfjs-dist, or --pdfjs-dir (e.g. a stock install, which
 // src/pdf/pdfjsPatch.ts patches at load time); Node always uses the repo's. models/cursed.bin; esbuild via npx.
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const CHROME = process.env.CHROME_BIN ?? '/usr/bin/google-chrome'
 const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const maxPages = Number(flag('--max-pages') ?? 5)
@@ -62,9 +62,12 @@ const result = await new Promise<any>((done) => {
 			return
 		}
 		const url = decodeURIComponent((q.url ?? '/').split('?')[0])
-		const file = url === '/' ? join(dir, 'index.html') : url === '/doc.pdf' ? pdfFile : url === '/model.bin' ? resolve('models/cursed.bin')
-			: url.startsWith('/pdfjs/build/') ? join(pdfjsDir, 'legacy', url.slice('/pdfjs/'.length)) : url.startsWith('/pdfjs/') ? join(pdfjsDir, url.slice('/pdfjs/'.length)) : join(dir, url)
-		if (!existsSync(file)) { r.statusCode = 404; return r.end() }
+		const asset = url.startsWith('/pdfjs/build/') ? join(pdfjsDir, 'legacy', url.slice('/pdfjs/'.length))
+			: url.startsWith('/pdfjs/') ? join(pdfjsDir, url.slice('/pdfjs/'.length)) : null
+		const root = asset ? pdfjsDir : dir
+		const candidate = url === '/' ? join(dir, 'index.html') : url === '/doc.pdf' ? pdfFile : url === '/model.bin' ? resolve('models/cursed.bin') : asset ?? join(dir, url)
+		const file = resolve(candidate)
+		if ((url !== '/doc.pdf' && url !== '/model.bin' && !file.startsWith(`${resolve(root)}${sep}`)) || !existsSync(file)) { r.statusCode = 404; return r.end() }
 		r.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream')
 		r.end(readFileSync(file))
 	})

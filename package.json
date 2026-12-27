@@ -69,8 +69,8 @@
 		}
 	},
 	"devDependencies": {
-		"pdfjs-dist": "5.4.296",
 		"esbuild": "0.28.2",
-		"typescript": "5.9.3"
+		"pdfjs-dist": "5.4.296",
+		"typescript": "7.1.2"
 	}
 }

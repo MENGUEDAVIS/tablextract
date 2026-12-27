@@ -468,7 +468,9 @@ function joinSplitHeaders(html: string, tables: Built[]): Built[] {
 		const a = tables[k], b = tables[k + 1]
 		if (!b || b.order !== a.order + 1 || a.grid.depth !== b.grid.depth || b.start < a.end || a.grid.nCols < 2 || a.grid.nCols !== b.grid.nCols || !headerOnly(a.grid) || headerOnly(b.grid)) { out.push(a); continue }
 		const gap = html.slice(a.end, b.start)
-		if (gap.length > 5000 || decodeEntities(gap.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '')).trim()) { out.push(a); continue }
+		// Scan comments/tags without a nested wildcard regex so hostile markup cannot trigger excessive backtracking.
+		const gapText = gap.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/<[^>]*>/g, '')
+		if (gap.length > 5000 || decodeEntities(gapText).trim()) { out.push(a); continue }
 		// the body table often repeats the header for column sizing (hidden or emptied): drop those leading rows
 		const rowText = (g: Grid, r: number) => g.cells.filter((c) => c.row === r).map((c) => c.text).join('\u0000')
 		const headTexts = new Set(Array.from({ length: a.grid.nRows }, (_, r) => rowText(a.grid, r)))
@@ -590,6 +592,9 @@ export function expand(grid: Grid): (Cell | null)[][] {
 	const m: (Cell | null)[][] = Array.from({ length: grid.nRows }, () => new Array(grid.nCols).fill(null))
 	for (const c of grid.cells)
 		for (let r = c.row; r < c.row + c.rowSpan && r < grid.nRows; r++)
-			for (let k = c.col; k < c.col + c.colSpan && k < grid.nCols; k++) m[r][k] = c
+			for (let k = c.col; k < c.col + c.colSpan && k < grid.nCols; k++) {
+				// A cell object has no prototype-sensitive user keys; assign only indexed slots.
+				m[r]![k] = c
+			}
 	return m
 }
