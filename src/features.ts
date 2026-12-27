@@ -89,6 +89,10 @@ const FIN_SUBTOTAL = /\b(?:gross (?:profit|margin)|operating (?:income|loss|prof
 
 const SUPERSCRIPTS: Record<string, string> = { '\u2070': '0', '\u00b9': '1', '\u00b2': '2', '\u00b3': '3', '\u2074': '4', '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9', '\u207b': '-', '\u207a': '+' }
 const MAGNITUDE: Record<string, number> = { k: 1e3, thousand: 1e3, thousands: 1e3, m: 1e6, mn: 1e6, mio: 1e6, mln: 1e6, million: 1e6, millions: 1e6, b: 1e9, bn: 1e9, mrd: 1e9, mld: 1e9, billion: 1e9, billions: 1e9, tn: 1e12, trillion: 1e12, trillions: 1e12 }
+const ARROWS = new Set(['\u25b2', '\u25b3', '\u2191', '\u25bc', '\u25bd', '\u2193'])
+const DOWN_ARROWS = new Set(['\u25bc', '\u25bd', '\u2193'])
+const PREFIX_TRIM = /^[\s(\-\u2212\u2013+$\u20ac\u00a3\u00a5\u20b9]$/
+const SUFFIX_TRIM = /^[\s)%\u2030$\u20ac\u00a3\u00a5]$/
 
 // Numbers as written in tables: 1,234.5 | 1.234,5 | (1,234) | 1.234- | 1,234 CR / DR | \u25b2 3.2 / \u25bc 1.5 | 1.2e-5 | 1.2\u00d710\u207b\u2075 | 1.2bn, 3.4k, \u20ac2m
 // (scaled). Pairs and ranges ("12.3 \u00b1 0.4", "10\u201320") are null: numeric for cellType, never summed.
@@ -96,10 +100,8 @@ export function parseNumber(text: string): number | null {
 	let t = text.trim()
 	if (!t || !/\d/.test(t) || YEARISH.test(t)) return null
 	let flip = false
-	const arrows = new Set(['\u25b2', '\u25b3', '\u2191', '\u25bc', '\u25bd', '\u2193'])
-	const downArrows = new Set(['\u25bc', '\u25bd', '\u2193'])
-	if (arrows.has(t[0]!)) { flip = downArrows.has(t[0]!); t = t.slice(1).trimStart() }
-	else if (arrows.has(t.at(-1)!)) { flip = downArrows.has(t.at(-1)!); t = t.slice(0, -1).trimEnd() }
+	if (ARROWS.has(t[0]!)) { flip = DOWN_ARROWS.has(t[0]!); t = t.slice(1).trimStart() }
+	else if (ARROWS.has(t.at(-1)!)) { flip = DOWN_ARROWS.has(t.at(-1)!); t = t.slice(0, -1).trimEnd() }
 	const crdr = /(?<=[\d\s)])(cr|dr)\.?$/i.exec(t)
 	if (crdr) { flip = crdr[1].toLowerCase() === 'dr'; t = t.slice(0, crdr.index).trim() }
 	if (/\d\s?[-\u2212]$/.test(t)) { flip = true; t = t.replace(/\s?[-\u2212]$/, ''); if (YEARISH.test(t)) return null } // "2001-" is a year span
@@ -109,11 +111,9 @@ export function parseNumber(text: string): number | null {
 
 function parseCore(t: string): number | null {
 	const neg = /^\(|^[-\u2212\u2013]/.test(t)
-	const prefix = new Set(['(', '-', '\u2212', '\u2013', '+', '$', '\u20ac', '\u00a3', '\u00a5', '\u20b9', ' ', '\u00a0'])
-	const suffix = new Set([')', '%', '\u2030', '$', '\u20ac', '\u00a3', '\u00a5', ' ', '\u00a0'])
 	let start = 0, end = t.length
-	while (start < end && prefix.has(t[start]!)) start++
-	while (end > start && suffix.has(t[end - 1]!)) end--
+	while (start < end && PREFIX_TRIM.test(t[start]!)) start++
+	while (end > start && SUFFIX_TRIM.test(t[end - 1]!)) end--
 	let core = t.slice(start, end)
 	// Thousands separated by spaces or apostrophes: "860 324", "1'234.5"
 	if (/^\d{1,3}(?:[\s\u00a0\u202f\u2009']\d{3})+(?:[.,]\d+)?$/.test(core)) core = core.replace(/[\s\u00a0\u202f\u2009']/g, '')

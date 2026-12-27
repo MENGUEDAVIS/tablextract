@@ -100,3 +100,7 @@ test('wrapped-line and caption features: gapRatio, contJoin, captionLike (T7)', 
 test('parseNumber arrow and currency trimming preserves supported forms', () => {
 	for (const [text, value] of [[' ▲ 3.2 ', 3.2], ['3.2 ▼ ', -3.2], [' € $ (1,234)% ', 1234], ['+$ 7 ', 7]] as [string, number][]) assert.equal(parseNumber(text), value, text)
 })
+
+test('parseNumber trims all JavaScript whitespace around accounting values', () => {
+	assert.equal(parseNumber('\t(\u2009123\u2009)\n'), -123)
+})

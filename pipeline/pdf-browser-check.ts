@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join, relative, resolve } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { pdfTables } from '../src/pdf/index.ts'
 import { extractPdf } from '../src/pdf/extract.ts'
 
@@ -54,10 +54,11 @@ writeFileSync(join(dir, 'index.html'), page)
 
 const trusted = new Map<string, string>()
 const addTrusted = (url: string, file: string) => {
-	const stat = statSync(file, { throwIfNoEntry: false })
+	const stat = lstatSync(file, { throwIfNoEntry: false })
 	if (stat?.isFile() && !stat.isSymbolicLink()) trusted.set(url, file)
 }
 const addTree = (base: string, urlBase: string) => {
+	if (!lstatSync(base).isDirectory() || lstatSync(base).isSymbolicLink()) return
 	for (const entry of readdirSync(base, { withFileTypes: true })) {
 		const file = join(base, entry.name), url = `${urlBase}/${entry.name}`
 		if (entry.isDirectory()) addTree(file, url)
