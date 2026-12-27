@@ -1,0 +1,2 @@
+# Default review owner. GitHub enforces this file only when branch protection requires code-owner review.
+* @YahiaBakour

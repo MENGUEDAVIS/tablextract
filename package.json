@@ -1,0 +1,76 @@
+{
+	"name": "@context-dot-dev/tablextract",
+	"version": "0.1.0",
+	"description": "Turn messy HTML and PDF tables into clean JSON records: multi-level headers, merged cells, sections, totals and footnotes. A tiny built-in model, no dependencies, runs in Node, browsers and edge workers.",
+	"keywords": [
+		"table",
+		"tables",
+		"html",
+		"pdf",
+		"extraction",
+		"parser",
+		"json",
+		"scraping",
+		"headers",
+		"rowspan",
+		"colspan",
+		"financial-statements"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/context-dot-dev/tablextract.git"
+	},
+	"homepage": "https://github.com/context-dot-dev/tablextract#readme",
+	"bugs": {
+		"url": "https://github.com/context-dot-dev/tablextract/issues"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./pdf": {
+			"types": "./dist/pdf/index.d.ts",
+			"default": "./dist/pdf/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"models/cursed.bin"
+	],
+	"bin": {
+		"tablextract": "dist/cli.js"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"sideEffects": false,
+	"scripts": {
+		"test": "node --experimental-strip-types pipeline/pdf/patch-pdfjs.ts && node --experimental-strip-types --test test/*.test.ts",
+		"test:coverage": "node --experimental-strip-types pipeline/pdf/patch-pdfjs.ts && node --experimental-strip-types --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=75 test/*.test.ts",
+		"bench:offline": "npm run build && node scripts/offline-benchmark.mjs",
+		"build": "node --experimental-strip-types pipeline/build.ts",
+		"prepack": "npm run build",
+		"test:package": "npm run build && node test/package-smoke.test.mjs",
+		"test:release": "node test/release-plan.test.mjs"
+	},
+	"peerDependencies": {
+		"pdfjs-dist": "5.4.296"
+	},
+	"peerDependenciesMeta": {
+		"pdfjs-dist": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"pdfjs-dist": "5.4.296",
+		"esbuild": "0.28.2",
+		"typescript": "5.9.3"
+	}
+}

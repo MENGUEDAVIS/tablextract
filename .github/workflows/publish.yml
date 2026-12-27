@@ -1,0 +1,98 @@
+name: Publish npm
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: npm-publish-main
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: github.repository == 'context-dot-dev/tablextract' && github.ref == 'refs/heads/main' && !github.event.deleted
+    uses: ./.github/workflows/ci.yml
+
+  candidate:
+    if: github.repository == 'context-dot-dev/tablextract' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      latest: ${{ steps.plan.outputs.latest }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - id: plan
+        name: Compare the runtime with npm
+        env:
+          RELEASE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          node scripts/release-plan.mjs | tee plan.json
+          jq -r '"version=\(.version)","latest=\(.latest)","publish=\(.publish)"' plan.json >> "$GITHUB_OUTPUT"
+      - name: Prepare and smoke-test candidate
+        if: steps.plan.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          npm version "$VERSION" --allow-same-version --no-git-tag-version --ignore-scripts
+          if [ "$PRIVATE_REPO" = true ]; then node scripts/npm-readme.mjs; fi
+          node test/package-smoke.test.mjs
+          npm publish ./*.tgz --dry-run --access public --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          name: release-candidate
+          path: '*.tgz'
+          if-no-files-found: error
+
+  publish:
+    needs: [ci, candidate]
+    if: github.event_name == 'push' && needs.candidate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-candidate
+          path: package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Validate npm CLI and registry state
+        env:
+          LATEST: ${{ needs.candidate.outputs.latest }}
+        run: |
+          npm --version
+          node -e 'const [major,minor,patch] = process.argv[1].split(".").map(Number); if (!(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))))) process.exit(1)' "$(npm --version)"
+          test "$(npm view @context-dot-dev/tablextract@latest version --prefer-online)" = "$LATEST"
+      - name: Check current main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head_sha" = "$GITHUB_SHA" ]; then echo 'current=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Publish the tested tarball via OIDC
+        if: steps.head.outputs.current == 'true'
+        run: npm publish ./package/*.tgz --access public --ignore-scripts

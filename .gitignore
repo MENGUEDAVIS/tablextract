@@ -1,0 +1,13 @@
+node_modules/
+data/
+.venv/
+*.env
+.env*
+reports/raw/
+models/
+reports/errors/
+__pycache__/
+OPENCODE.md
+reports/
+README.md
+dist/

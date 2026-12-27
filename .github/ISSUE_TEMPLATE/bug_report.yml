@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible Tablextract problem.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Do not include credentials, tokens, private URLs, personal data, or private documents. For security issues, use SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Tablextract version
+      description: Include the installed package version.
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node.js version, operating system, and browser/runtime if relevant.
+      placeholder: "e.g. Node 22.14.0 on Ubuntu 24.04"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Include a small sanitized HTML snippet, command, or code sample. Do not upload private PDFs.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include sanitized output or stack traces if helpful.
+    validations:
+      required: true

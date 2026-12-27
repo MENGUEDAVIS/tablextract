@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cursed-tables review</title>
+<style>
+	* { box-sizing: border-box }
+	html, body { margin: 0; height: 100%; font: 13px/1.35 system-ui, sans-serif; color: #222; background: #f6f6f4 }
+	header { height: 76px; padding: 6px 12px; border-bottom: 1px solid #ccc; background: #fff; display: flex; flex-direction: column; gap: 4px }
+	header .line { display: flex; gap: 14px; align-items: center; white-space: nowrap; overflow: hidden }
+	header .id { font-family: ui-monospace, monospace; font-weight: 600 }
+	header a { color: #0645ad; overflow: hidden; text-overflow: ellipsis }
+	.muted { color: #888 }
+	.saved-badge { background: #2a7; color: #fff; padding: 0 6px; border-radius: 3px; font-size: 11px }
+	main { display: flex; height: calc(100% - 76px) }
+	#left, #right { overflow: auto; padding: 8px 12px }
+	#left { flex: 1 1 55%; border-right: 1px solid #ccc }
+	#right { flex: 1 1 45%; min-width: 420px }
+	iframe { width: 100%; height: 50vh; border: 1px solid #bbb; background: #fff; resize: vertical; display: block }
+	pre { font: 12px/1.4 ui-monospace, monospace; background: #fff; border: 1px solid #ddd; padding: 6px; margin: 8px 0 0; white-space: pre; overflow-x: auto }
+	pre .ln.focus { background: #fde68a }
+	.msg { padding: 8px; background: #fff7d6; border: 1px solid #e8d48a; margin-bottom: 8px }
+	.err { padding: 8px; background: #fde2e2; border: 1px solid #e99; margin-bottom: 8px }
+	.crop { position: relative; overflow: hidden; border: 1px solid #bbb; background: #fff; max-width: none }
+	.crop img { position: absolute; max-width: none }
+	img.full { max-width: 100%; border: 1px solid #bbb; background: #fff }
+	select { font: inherit; padding: 0 2px }
+	.dis { background: #fdd !important; border-color: #d33 !important }
+	select.dis { color: #900; font-weight: 600 }
+	.top { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap }
+	.top label { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border: 1px solid transparent; border-radius: 3px }
+	.top small { color: #a00 }
+	#cols { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
+	.col { border: 1px solid #ddd; background: #fff; padding: 3px 5px; border-radius: 3px; display: flex; flex-direction: column; gap: 2px; min-width: 70px }
+	.col .p { font-size: 11px; color: #666; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+	.col small, .row small { font-size: 11px; color: #999 }
+	.col.dis small, .row.dis small { color: #a00; font-weight: 600 }
+	.row { display: grid; grid-template-columns: 34px 1fr 84px 40px; grid-template-areas: 'i p r l' 'i s s s'; gap: 0 6px; align-items: center; padding: 2px 4px; border: 1px solid #e4e4e4; background: #fff; margin-bottom: 2px; border-radius: 3px; cursor: pointer }
+	.row .i { grid-area: i; font-family: ui-monospace, monospace; color: #888 }
+	.row .p { grid-area: p; font-family: ui-monospace, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+	.row .r { grid-area: r }
+	.row .l { grid-area: l }
+	.row small { grid-area: s }
+	.row.focus { outline: 2px solid #2563eb; outline-offset: -1px; background: #e8f0ff }
+	.row.focus.dis { background: #fcc !important }
+	.row.role-header .p { font-weight: 700 }
+	.row.role-section .p { font-style: italic; color: #135 }
+	.row.role-total .p { font-weight: 600; color: #063 }
+	.row.role-note .p, .row.role-spacer .p { color: #999 }
+	.dim { opacity: .35; pointer-events: none }
+	h3 { margin: 6px 0; font-size: 13px }
+	button { font: inherit; padding: 2px 8px }
+	#toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: 4px; opacity: 0; transition: opacity .2s; pointer-events: none }
+	#toast.show { opacity: .9 }
+	#toast.bad { background: #b00 }
+	#help { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center }
+	#help.show { display: flex }
+	#help > div { background: #fff; padding: 16px 22px; border-radius: 6px; max-width: 560px }
+	#help td { padding: 2px 10px 2px 0; vertical-align: top }
+	kbd { font: 12px ui-monospace, monospace; background: #eee; border: 1px solid #ccc; border-radius: 3px; padding: 0 4px }
+</style>
+</head>
+<body>
+<header>
+	<div class="line">
+		<b id="progress">loading…</b>
+		<span id="badge"></span>
+		<span class="id" id="rid"></span>
+		<span class="muted" id="meta"></span>
+		<span style="flex:1"></span>
+		<button id="prev" title="p / shift+enter">◀ prev</button>
+		<button id="next" title="→ (next without saving)">next ▶</button>
+		<button id="save" title="enter"><b>save &amp; next</b></button>
+		<button id="helpbtn">?</button>
+	</div>
+	<div class="line"><a id="url" target="_blank" rel="noreferrer noopener"></a></div>
+</header>
+<main>
+	<section id="left"></section>
+	<section id="right">
+		<div class="top">
+			<label id="kindL">kind <select id="kind"><option>data</option><option>layout</option></select> <small></small></label>
+			<label id="orientL">orientation <select id="orient"><option>columns</option><option>rows</option></select> <small></small></label>
+			<span class="muted" id="models"></span>
+		</div>
+		<div id="layoutNote" class="msg" style="display:none">layout table: rows and cols are saved empty.</div>
+		<div id="labels">
+			<h3>columns</h3>
+			<div id="cols"></div>
+			<h3>rows</h3>
+			<div id="rows"></div>
+		</div>
+	</section>
+</main>
+<div id="toast"></div>
+<div id="help"><div>
+	<h3>keys</h3>
+	<table>
+		<tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>k</kbd> <kbd>j</kbd></td><td>move the focused row</td></tr>
+		<tr><td><kbd>h</kbd> <kbd>d</kbd> <kbd>s</kbd> <kbd>t</kbd> <kbd>n</kbd> <kbd>x</kbd> <kbd>c</kbd></td><td>header / data / section / total / note / spacer / continuation (wrapped line of the row above), then next row</td></tr>
+		<tr><td><kbd>0</kbd>–<kbd>4</kbd></td><td>level of the focused row</td></tr>
+		<tr><td><kbd>enter</kbd></td><td>save and go to the next table</td></tr>
+		<tr><td><kbd>shift+enter</kbd> / <kbd>p</kbd></td><td>previous table (no save)</td></tr>
+		<tr><td><kbd>→</kbd> / <kbd>←</kbd></td><td>next / previous table (no save)</td></tr>
+		<tr><td><kbd>u</kbd></td><td>jump to the next unsaved table (no save)</td></tr>
+		<tr><td><kbd>?</kbd> / <kbd>esc</kbd></td><td>toggle this help</td></tr>
+	</table>
+	<p class="muted">Red = the two labellers disagree (role, or level on header rows). Columns, kind and orientation are set with the mouse. Unsaved edits are lost when you leave a table.</p>
+</div></div>
+<script>
+const ROW_ROLES = ['header', 'data', 'section', 'total', 'note', 'spacer', 'continuation']
+const COL_ROLES = ['stub', 'data', 'spacer']
+const ROLE_KEYS = { h: 'header', d: 'data', s: 'section', t: 'total', n: 'note', x: 'spacer', c: 'continuation' }
+const $ = (id) => document.getElementById(id)
+const el = (tag, props = {}, kids = []) => {
+	const e = Object.assign(document.createElement(tag), props)
+	for (const k of kids) e.append(k)
+	return e
+}
+
+let list = []
+let cur = null // current /api/table/:i response, mutated as the user edits
+let focus = 0
+let busy = false
+
+const toast = (msg, bad = false) => {
+	const t = $('toast')
+	t.textContent = msg
+	t.className = 'show' + (bad ? ' bad' : '')
+	clearTimeout(toast.t)
+	toast.t = setTimeout(() => (t.className = ''), bad ? 4000 : 1200)
+}
+
+const proposal = (x) => {
+	if (!x.a && !x.b) return ''
+	return `${cur.models.a ?? 'a'}: ${x.a ?? '–'} / ${cur.models.b ?? 'b'}: ${x.b ?? '–'}`
+}
+
+const options = (xs, v) => xs.map((x) => el('option', { value: x, textContent: x, selected: x === v }))
+
+async function load(i) {
+	if (i < 0 || i >= list.length) return
+	const r = await fetch(`/api/table/${i}`)
+	if (!r.ok) return toast(`load failed: ${r.status}`, true)
+	cur = await r.json()
+	focus = 0
+	location.hash = String(i)
+	render()
+}
+
+function renderLeft() {
+	const left = $('left')
+	left.replaceChildren()
+	if (cur.error) left.append(el('div', { className: 'err', textContent: cur.error }))
+	if (cur.html != null) {
+		const base = cur.record.url ? `<base href="${cur.record.url.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" target="_blank">` : ''
+		const css = '<style>body{font:13px system-ui,sans-serif;margin:8px}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:2px 5px;vertical-align:top}</style>'
+		const f = el('iframe', { title: 'original table' })
+		f.setAttribute('sandbox', '')
+		f.srcdoc = `<!doctype html><meta charset="utf-8">${base}${css}${cur.html}`
+		left.append(f)
+	} else if (cur.image) {
+		const im = cur.image
+		if (im.message) left.append(el('div', { className: 'msg', textContent: im.message }))
+		if (im.kind === 'pdf') {
+			const f = el('iframe', { src: im.src, title: 'pdf' })
+			left.append(f)
+		} else if (im.kind === 'img') {
+			const img = el('img', { src: im.src, alt: 'table image' })
+			img.onerror = () => {
+				const m = el('div', { className: 'msg', textContent: 'image could not be rendered. ' })
+				if (im.pdf) m.append(el('a', { href: im.pdf, target: '_blank', textContent: 'open the pdf' }))
+				img.replaceWith(m)
+			}
+			if (im.crop) {
+				const c = im.crop, pad = 8, s = c.scale
+				const box = el('div', { className: 'crop' })
+				box.style.width = `${(c.w + 2 * pad) * s}px`
+				box.style.height = `${(c.h + 2 * pad) * s}px`
+				img.style.left = `${-(c.x - pad) * s}px`
+				img.style.top = `${-(c.y - pad) * s}px`
+				box.append(img)
+				left.append(box, el('div', {}, [el('a', { href: im.src, target: '_blank', textContent: 'full page' })]))
+			} else {
+				img.className = 'full'
+				left.append(img)
+			}
+		}
+	}
+	const pre = el('pre', { id: 'text' })
+	for (const line of cur.text.split('\n')) {
+		const m = /^r(\d+):/.exec(line)
+		const span = el('span', { className: 'ln', textContent: line + '\n' })
+		if (m) span.dataset.r = m[1]
+		pre.append(span)
+	}
+	left.append(pre)
+}
+
+function renderRow(r) {
+	const x = cur.rows[r]
+	const role = el('select', { className: 'r' }, options(ROW_ROLES, x.role))
+	const level = el('select', { className: 'l' }, options(['0', '1', '2', '3', '4'], String(Math.min(x.level, 4))))
+	role.onchange = () => { x.role = role.value; role.blur(); updateRow(r) }
+	level.onchange = () => { x.level = Number(level.value); level.blur(); updateRow(r) }
+	const div = el('div', { className: 'row', title: proposal(x) }, [
+		el('span', { className: 'i', textContent: `r${r}` }),
+		el('span', { className: 'p', textContent: x.preview }),
+		role,
+		level,
+	])
+	if (x.a || x.b) div.append(el('small', { textContent: proposal(x) }))
+	div.onclick = (e) => { if (e.target.tagName !== 'SELECT') setFocus(r) }
+	div.onfocus = () => setFocus(r)
+	return div
+}
+
+function updateRow(r) {
+	const x = cur.rows[r]
+	const div = $('rows').children[r]
+	if (!x || !div) return
+	div.className = `row role-${x.role}` + (x.disagree ? ' dis' : '') + (r === focus ? ' focus' : '')
+	div.querySelector('.r').value = x.role
+	div.querySelector('.l').value = String(Math.min(x.level, 4))
+}
+
+function setFocus(r, scroll = true) {
+	if (!cur.rows.length) return
+	r = Math.max(0, Math.min(cur.rows.length - 1, r))
+	const old = focus
+	focus = r
+	updateRow(old)
+	updateRow(r)
+	for (const s of document.querySelectorAll('pre .ln.focus')) s.classList.remove('focus')
+	const ln = document.querySelector(`pre .ln[data-r="${r}"]`)
+	if (ln) ln.classList.add('focus')
+	if (scroll) {
+		$('rows').children[r]?.scrollIntoView({ block: 'nearest' })
+		ln?.scrollIntoView({ block: 'nearest' })
+	}
+}
+
+function renderTop(key, sel, label) {
+	const x = cur[key]
+	sel.replaceChildren(...options([...sel.dataset.opts.split(',')], x.value))
+	sel.value = x.value
+	sel.className = x.disagree ? 'dis' : ''
+	label.className = x.disagree ? 'dis' : ''
+	label.title = proposal(x)
+	label.querySelector('small').textContent = x.disagree ? proposal(x) : ''
+}
+
+function updateLayout() {
+	const layout = cur.kind.value === 'layout'
+	$('labels').classList.toggle('dim', layout)
+	$('layoutNote').style.display = layout ? '' : 'none'
+}
+
+function render() {
+	const rec = cur.record
+	$('progress').textContent = `table ${cur.i + 1} / ${cur.n} — ${cur.savedCount} saved`
+	$('badge').innerHTML = cur.saved ? '<span class="saved-badge">saved</span>' : ''
+	$('rid').textContent = rec.id
+	$('meta').textContent = [rec.source, rec.category, rec.domain, `${cur.nRows}×${cur.nCols}`].filter(Boolean).join(' · ')
+	$('url').textContent = rec.url ?? ''
+	$('url').href = rec.url ?? '#'
+	$('models').textContent = cur.models.a || cur.models.b ? `labellers: ${cur.models.a ?? '–'} / ${cur.models.b ?? '–'}` : 'no labeller proposals'
+	renderLeft()
+	renderTop('kind', $('kind'), $('kindL'))
+	renderTop('orientation', $('orient'), $('orientL'))
+	updateLayout()
+
+	const cols = $('cols')
+	cols.replaceChildren()
+	cur.cols.forEach((x, c) => {
+		const sel = el('select', {}, options(COL_ROLES, x.role))
+		sel.onchange = () => { x.role = sel.value; sel.blur() }
+		const box = el('div', { className: 'col' + (x.disagree ? ' dis' : ''), title: proposal(x) }, [
+			el('span', {}, [el('b', { textContent: `c${c} ` }), sel]),
+			el('span', { className: 'p', textContent: x.preview || '·' }),
+		])
+		if (x.a || x.b) box.append(el('small', { textContent: proposal(x) }))
+		cols.append(box)
+	})
+
+	const rows = $('rows')
+	rows.replaceChildren(...cur.rows.map((_, r) => renderRow(r)))
+	cur.rows.forEach((_, r) => updateRow(r))
+	$('right').scrollTop = 0
+	$('left').scrollTop = 0
+	setFocus(0, false)
+}
+
+async function saveAndNext() {
+	if (!cur || busy) return
+	busy = true
+	try {
+		const layout = cur.kind.value === 'layout'
+		const labels = {
+			kind: cur.kind.value,
+			orientation: cur.orientation.value,
+			rows: layout ? [] : cur.rows.map((x) => ({ role: x.role, level: x.level })),
+			cols: layout ? [] : cur.cols.map((x) => ({ role: x.role })),
+		}
+		const r = await fetch('/api/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ i: cur.i, labels }) })
+		const res = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }))
+		if (!res.ok) return toast(`save failed: ${res.error}`, true)
+		list[cur.i].saved = true
+		if (cur.i + 1 < list.length) {
+			toast(`saved ${cur.record.id}`)
+			await load(cur.i + 1)
+		} else {
+			cur.saved = true
+			cur.savedCount = res.savedCount
+			render()
+			toast(`saved — last table (${res.savedCount} / ${list.length} saved)`)
+		}
+	} finally {
+		busy = false
+	}
+}
+
+const go = (d) => cur && load(cur.i + d)
+const nextUnsaved = () => {
+	if (!cur) return
+	for (let k = 1; k <= list.length; k++) {
+		const j = (cur.i + k) % list.length
+		if (!list[j].saved) return load(j)
+	}
+	toast('every table is saved')
+}
+
+function setRole(role) {
+	if (!cur?.rows.length) return
+	cur.rows[focus].role = role
+	updateRow(focus)
+	setFocus(focus + 1)
+}
+
+function setLevel(level) {
+	if (!cur?.rows.length) return
+	cur.rows[focus].level = level
+	updateRow(focus)
+}
+
+$('kind').dataset.opts = 'data,layout'
+$('orient').dataset.opts = 'columns,rows'
+$('kind').onchange = () => { cur.kind.value = $('kind').value; $('kind').blur(); updateLayout() }
+$('orient').onchange = () => { cur.orientation.value = $('orient').value; $('orient').blur() }
+$('prev').onclick = () => go(-1)
+$('next').onclick = () => go(1)
+$('save').onclick = () => saveAndNext()
+$('helpbtn').onclick = () => $('help').classList.toggle('show')
+$('help').onclick = () => $('help').classList.remove('show')
+
+document.addEventListener('keydown', (e) => {
+	if (e.metaKey || e.ctrlKey || e.altKey) return
+	const tag = e.target.tagName
+	if (tag === 'INPUT' || tag === 'TEXTAREA') return
+	const help = $('help')
+	const k = e.key
+	let handled = true
+	if (k === '?') help.classList.toggle('show')
+	else if (k === 'Escape') help.classList.remove('show')
+	else if (k === 'Enter' && e.shiftKey) go(-1)
+	else if (k === 'Enter') saveAndNext()
+	else if (e.shiftKey && k.length === 1) handled = false
+	else if (k === 'ArrowDown' || k === 'j') setFocus(focus + 1)
+	else if (k === 'ArrowUp' || k === 'k') setFocus(focus - 1)
+	else if (k === 'ArrowRight') go(1)
+	else if (k === 'ArrowLeft' || k === 'p') go(-1)
+	else if (k === 'u') nextUnsaved()
+	else if (ROLE_KEYS[k]) setRole(ROLE_KEYS[k])
+	else if (/^[0-4]$/.test(k)) setLevel(Number(k))
+	else handled = false
+	if (handled) {
+		e.preventDefault()
+		if (tag === 'SELECT' || tag === 'BUTTON') e.target.blur()
+	}
+})
+
+;(async () => {
+	const r = await fetch('/api/tables')
+	const d = await r.json()
+	list = d.items
+	const h = Number(location.hash.slice(1))
+	await load(location.hash && Number.isInteger(h) && h >= 0 && h < list.length ? h : d.first)
+})()
+</script>
+</body>
+</html>

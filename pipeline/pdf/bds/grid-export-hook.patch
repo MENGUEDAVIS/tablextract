@@ -1,0 +1,215 @@
+diff --git a/gcp/functions/src/implementation/parse/pdfPositionalMarkdown.ts b/gcp/functions/src/implementation/parse/pdfPositionalMarkdown.ts
+index 715bf1816..31cbc4282 100644
+--- a/gcp/functions/src/implementation/parse/pdfPositionalMarkdown.ts
++++ b/gcp/functions/src/implementation/parse/pdfPositionalMarkdown.ts
+@@ -91,6 +91,14 @@ type Segment =
+ 
+ type ItemDirection = 'rtl' | 'ltr' | 'neutral';
+ 
++// SCRATCH (pdf grid export): cells behind each built table row and the geometry behind each table, read by
++// the optional globalThis.__pdfGridExport collector when a table segment is emitted. No effect on output.
++const gridExportRowCells = new WeakMap<
++	string[],
++	{ columns: number[]; cell: Cell; lineIndex: number }[]
++>();
++const gridExportTables = new WeakMap<string[][], Record<string, unknown>>();
++
+ const SUPERSCRIPT_MAP: Record<string, string> = {
+ 	'0': '⁰',
+ 	'1': '¹',
+@@ -807,6 +815,12 @@ const turnPageUpright = (page: PdfLayoutPage): PdfLayoutPage => {
+ 	const offsetX = -Math.min(...corners.map((corner) => corner.x));
+ 	const offsetY = -Math.min(...corners.map((corner) => corner.y));
+ 	const isQuarterTurn = dominantTurn % 2 === 1;
++	(globalThis as any).__pdfGridExport?.turns.set(page.pageNumber, {
++		cos,
++		sin,
++		offsetX,
++		offsetY,
++	});
+ 	return {
+ 		...page,
+ 		width: isQuarterTurn ? page.height : page.width,
+@@ -1566,7 +1580,7 @@ const buildTableRows = (
+ 	if (bands.length < 2) return null;
+ 
+ 	const emptyRow = Array.from<string>({ length: bands.length }).fill('');
+-	const mergeCellsIntoRow = (row: string[], cells: Cell[]): string[] =>
++	const mergeCellsIntoRowText = (row: string[], cells: Cell[]): string[] =>
+ 		cells.reduce((mergedRow, cell) => {
+ 			const column = columnForCell(cell, bands);
+ 			const existingText = mergedRow[column];
+@@ -1575,6 +1589,19 @@ const buildTableRows = (
+ 				: cell.text;
+ 			return mergedRow.with(column, mergedText);
+ 		}, row);
++	// SCRATCH (pdf grid export): remember which cells went into each row.
++	const mergeCellsIntoRow = (row: string[], cells: Cell[]): string[] => {
++		const merged = mergeCellsIntoRowText(row, cells);
++		gridExportRowCells.set(merged, [
++			...(gridExportRowCells.get(row) ?? []),
++			...cells.map((cell) => ({
++				columns: [columnForCell(cell, bands)],
++				cell,
++				lineIndex: -1,
++			})),
++		]);
++		return merged;
++	};
+ 
+ 	const hasCenteredCellEvidence = hasVerticallyCenteredCells(
+ 		lines,
+@@ -1703,7 +1730,14 @@ const buildTableRows = (
+ 		firstLineCells !== undefined &&
+ 		isTableDataLine(firstLineCells);
+ 	// Columns stay in visual left-to-right order, as reference parsers write tables; only text inside a cell follows reading order.
+-	return isDataFirst ? [emptyRow, ...tableRows] : tableRows;
++	const result = isDataFirst ? [emptyRow, ...tableRows] : tableRows;
++	gridExportTables.set(result, {
++		kind: 'text',
++		bands,
++		headerLineCount,
++		lines,
++	});
++	return result;
+ };
+ 
+ // After a row of amounts, a label line ending in a colon ("% Impact of:") or set out left of that row's label in a left-aligned label column ("Year ended December 31, 2012" under its indented rows) opens a section row; any other line continues the label above, since hand breaks and balanced wrapping split labels anywhere. The label column is the first, so right-to-left tables, whose labels sit last, keep merging their wrapped lines.
+@@ -1907,11 +1941,29 @@ const mergeHeaderLines = (
+ 					column === placed.column && text === placed.text
+ 			) === index
+ 	);
+-	return uniquePlacedCells.reduce(
++	const headerRow = uniquePlacedCells.reduce(
+ 		(row, { column, text }) =>
+ 			row.with(column, row[column] ? `${row[column]} ${text}` : text),
+ 		emptyRow
+ 	);
++	// SCRATCH (pdf grid export): each header cell with every column it was placed in and its header line.
++	gridExportRowCells.set(
++		headerRow,
++		headerLineCells.flatMap((cells, lineIndex) =>
++			cells.map((cell) => ({
++				columns: [
++					...new Set(
++						placedCells
++							.filter((placed) => placed.cell === cell)
++							.map((placed) => placed.column)
++					),
++				],
++				cell,
++				lineIndex,
++			}))
++		)
++	);
++	return headerRow;
+ };
+ 
+ const placeHeaderCells = (
+@@ -1919,7 +1971,7 @@ const placeHeaderCells = (
+ 	line: PdfLine,
+ 	subHeaderCells: Cell[] | null,
+ 	bands: ColumnBand[]
+-): { column: number; text: string }[] => {
++): { column: number; text: string; cell: Cell }[] => {
+ 	const maxGroupLabelWordGap =
+ 		line.baseHeight * GROUP_LABEL_MAX_WORD_GAP_RATIO;
+ 	const groupLabels =
+@@ -1946,7 +1998,7 @@ const placeHeaderCells = (
+ 			spannedColumns.length >= 2
+ 				? spannedColumns
+ 				: [columnForCell(cell, bands)];
+-		return columns.map((column) => ({ column, text: cell.text }));
++		return columns.map((column) => ({ column, text: cell.text, cell }));
+ 	});
+ };
+ 
+@@ -2333,6 +2385,27 @@ const bodyLeftMargin = (lines: PdfLine[]): number => {
+ 	return bestX;
+ };
+ 
++// SCRATCH (pdf grid export): hand a finished table's rows, their cells and its geometry to the collector.
++const emitGridExportTable = (
++	pageNumber: number,
++	rows: string[][],
++	isRtl = false
++): void => {
++	const collector = (globalThis as any).__pdfGridExport;
++	if (!collector) return;
++	collector.onTable({
++		pageNumber,
++		isRtl,
++		rows,
++		rowCells: rows.map((row) => gridExportRowCells.get(row) ?? []),
++		meta: gridExportTables.get(rows) ?? null,
++		normalizeCell: (text: string) =>
++			stripDotLeader(text).replace(/\s+/g, ' ').trim(),
++		renderItems: (items: PdfLayoutItem[]) =>
++			renderCellLines(groupIntoLines(items)),
++	});
++};
++
+ const segmentLines = (
+ 	lines: PdfLine[],
+ 	bodyHeight: number,
+@@ -2410,6 +2483,7 @@ const segmentLines = (
+ 				? buildDrawnGridRows(lines.slice(index, gridEnd), grid)
+ 				: null;
+ 		if (gridRows !== null) {
++			emitGridExportTable(pageNumber, gridRows);
+ 			segments.push({
+ 				kind: 'table',
+ 				rows: gridRows,
+@@ -2478,6 +2552,7 @@ const segmentLines = (
+ 								) && !readingRows.flat().some(hasLeaderDots)
+ 							)
+ 						: readingRows;
++				if (kind === 'table') emitGridExportTable(pageNumber, rows, isRtl);
+ 				segments.push({
+ 					kind,
+ 					rows: kind === 'table' ? rows : outputRows,
+@@ -5881,7 +5956,9 @@ const buildDrawnGridRows = (
+ 		(cell) => cell !== String() && !TABLE_HEADER_CELL_PATTERN.test(cell)
+ 	);
+ 	const emptyRow = Array.from({ length: columnCount }, () => String());
+-	return isDataFirst ? [emptyRow, ...rows] : rows;
++	const result = isDataFirst ? [emptyRow, ...rows] : rows;
++	gridExportTables.set(result, { kind: 'drawn', grid, cellItems, lines });
++	return result;
+ };
+ 
+ // A rule under only some header cells splits those into sub-headers, while the cells beside it run down past it; the bands down to the first rule across every column are one header. Without such a rule there is no header stack.
+diff --git a/gcp/functions/src/utility/scraping/pdfLayout.ts b/gcp/functions/src/utility/scraping/pdfLayout.ts
+index 1710c1f8d..afa0d2c86 100644
+--- a/gcp/functions/src/utility/scraping/pdfLayout.ts
++++ b/gcp/functions/src/utility/scraping/pdfLayout.ts
+@@ -132,6 +132,29 @@ export const loadPdfLayout = async (data: Buffer): Promise<LoadedPdfLayout> => {
+ 						: {}),
+ 				});
+ 			}
++			// SCRATCH (pdf grid export): optional collector for real font names and page sizes.
++			const gridExport = (globalThis as any).__pdfGridExport;
++			if (gridExport) {
++				gridExport.pageSizes.set(pageNumber, {
++					width: viewport.width,
++					height: viewport.height,
++				});
++				try {
++					await page.getOperatorList();
++				} catch {}
++				for (const id of new Set(items.map((item) => item.fontName))) {
++					if (gridExport.fonts.has(id)) continue;
++					try {
++						const font: any = page.commonObjs.get(id);
++						gridExport.fonts.set(id, {
++							name: String(font?.name ?? ''),
++							bold: Boolean(font?.bold),
++							black: Boolean(font?.black),
++							italic: Boolean(font?.italic),
++						});
++					} catch {}
++				}
++			}
+ 			return {
+ 				pageNumber,
+ 				width: viewport.width,

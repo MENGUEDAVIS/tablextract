@@ -1,0 +1,52 @@
+diff --git a/legacy/build/pdf.worker.mjs b/legacy/build/pdf.worker.mjs
+index 9b75bb319f1dc19c6628758314f4c0ed05108dc9..00a7f922f0353b655452cc5cb7b045c2d2e497ad 100644
+--- a/legacy/build/pdf.worker.mjs
++++ b/legacy/build/pdf.worker.mjs
+@@ -22589,7 +22589,8 @@ function getUnicodeRangeFor(value, lastPosition = -1) {
+   }
+   return -1;
+ }
+-const SpecialCharRegExp = new RegExp("^(\\s)|(\\p{Mn})|(\\p{Cf})$", "u");
++// Upstream pdf.js anchors every alternative; unanchored, a glyph like "न्" that merely contains a mark counts as zero-width, so the next glyph looks like a word gap. Backport of pdf.js PR #21960 (cc14e582, in v6.5.438+); drop on upgrade.
++const SpecialCharRegExp = /^(?:(\s+)|(\p{Mn}+)|(\p{Cf}+))$/u;
+ const CategoryCache = new Map();
+ function getCharUnicodeCategory(char) {
+   const cachedCategory = CategoryCache.get(char);
+@@ -35869,10 +35870,20 @@ function bidi(str, startLevel = -1, vertical = false) {
+   const e = isOdd(startLevel) ? "R" : "L";
+   const sor = e;
+   const eor = sor;
++  const nextTypes = [];
++  let nextType = "ON";
++  for (i = strLength - 1; i >= 0; --i) {
++    if (types[i] !== "NSM") {
++      nextType = types[i];
++    }
++    nextTypes[i] = nextType;
++  }
+   let lastType = sor;
+   for (i = 0; i < strLength; ++i) {
+     if (types[i] === "NSM") {
+-      types[i] = lastType;
++      // A pre-reversed right-to-left glyph puts its marks before their letter, so a mark after a left-to-right character takes the direction of the Arabic letter it precedes.
++      const isRtlNext = nextTypes[i] === "R" || nextTypes[i] === "AL";
++      types[i] = isRtlNext && lastType !== "R" && lastType !== "AL" ? nextTypes[i] : lastType;
+     } else {
+       lastType = types[i];
+     }
+@@ -39554,10 +39565,11 @@ class PartialEvaluator {
+       textContentItem.textAdvanceScale = scaleFactor;
+     }
+     function runBidiTransform(textChunk) {
+-      let text = textChunk.str.join("");
+-      if (!disableNormalization) {
+-        text = normalizeUnicode(text);
+-      }
++      const text = textChunk.str.map(glyphText => {
++        const normalizedText = disableNormalization ? glyphText : normalizeUnicode(glyphText);
++        // A glyph mapped to several right-to-left characters (a lam-alef ligature, a letter with its vowel mark) is already in logical order; pre-reverse it so reversing the visual run below restores it.
++        return normalizedText.length > 1 && /^(?=.*\p{L})(?:(?!\p{Nd})[\p{Script=Arabic}\p{Script=Hebrew}\p{M}])+$/u.test(normalizedText) ? [...normalizedText].reverse().join("") : normalizedText;
++      }).join("");
+       const bidiResult = bidi(text, -1, textChunk.vertical);
+       return {
+         str: bidiResult.str,

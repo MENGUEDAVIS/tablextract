@@ -1,0 +1,138 @@
+{
+  "generated": "2026-12-24",
+  "package": { "name": "tablextract", "version": "0.1.0" },
+  "metrics": {
+    "cell_f1_pooled": "Record-level F1 pooled over every value in the suite. A value counts only if it sits in a record under the right column-header path AND that record carries the row's labels (row-name cells and section names).",
+    "cell_f1_per_table": "The same score computed per table, then averaged over tables (big tables don't dominate).",
+    "structure_f1": "Cell-adjacency F1 against the dataset's own cell grid (structure only, no meaning). Independent, human-made answer keys."
+  },
+  "size_bytes": {
+    "model": { "raw": 39890, "gzip": 37742 },
+    "html_js": { "minified": 66110, "gzip": 26314 },
+    "pdf_js": { "minified": 144003, "gzip": 55489, "note": "excludes pdfjs-dist, an optional peer dependency (exactly 5.4.296)" }
+  },
+  "speed_median": {
+    "html_table_ms": 1.14,
+    "pdf_table_ms": 37,
+    "note": "one thread, idle machine; PDF includes parsing the PDF"
+  },
+  "suites": [
+    {
+      "id": "html",
+      "title": "HTML test set (198 real web tables: Wikipedia, SEC filings, government and other sites)",
+      "gold": "3-vendor LLM jury (Claude Opus, GPT, Gemini flagships), unanimous rows only",
+      "pooled": [
+        { "tool": "tablextract", "score": 0.891, "ci": [0.834, 0.941] },
+        { "tool": "GPT-6 luna (small LLM)", "score": 0.802, "ci": [0.723, 0.861] },
+        { "tool": "Claude Haiku 5.5 (small LLM)", "score": 0.799 }
+      ],
+      "per_table": [
+        { "tool": "tablextract", "score": 0.911 },
+        { "tool": "GPT-6 luna (small LLM)", "score": 0.842, "tables_we_win": 58, "tables_they_win": 27 },
+        { "tool": "Claude Haiku 5.5 (small LLM)", "score": 0.824, "tables_we_win": 63, "tables_they_win": 24 },
+        { "tool": "tabulate-html", "score": 0.531, "tables_we_win": 119, "tables_they_win": 3 },
+        { "tool": "html-table-rescuer", "score": 0.49, "tables_we_win": 124, "tables_they_win": 7 }
+      ],
+      "flagship_subset_30_tables_per_table": [
+        { "tool": "tablextract", "score": 0.848 },
+        { "tool": "GPT-6.3 astra (flagship)", "score": 0.851 },
+        { "tool": "Claude Opus 5.6 (flagship)", "score": 0.844 },
+        { "tool": "Gemini helium", "score": 0.844 },
+        { "tool": "Gemini 4 argon (flagship)", "score": 0.822 }
+      ],
+      "note": "Against flagship LLMs on HTML it is a tie (difference not significant)."
+    },
+    {
+      "id": "hitab",
+      "title": "HiTab test split (1,076 hierarchical statistical tables)",
+      "gold": "dataset's own answer key (independent)",
+      "pooled": [
+        { "tool": "tablextract", "score": 0.993, "ci": [0.989, 0.996] },
+        { "tool": "h-rots", "score": 0.799 },
+        { "tool": "Claude Haiku 5.5 (538 tables)", "score": 0.945 }
+      ]
+    },
+    {
+      "id": "rescuer",
+      "title": "html-table-rescuer benchmark (27 tables)",
+      "gold": "same LLM jury (the benchmark ships no expected output)",
+      "pooled": [
+        { "tool": "tablextract", "score": 0.996 },
+        { "tool": "Claude Haiku 5.5", "score": 0.887 },
+        { "tool": "html-table-rescuer (on its own benchmark)", "score": 0.719 }
+      ],
+      "per_table": [
+        { "tool": "tablextract", "score": 0.955 },
+        { "tool": "Claude Haiku 5.5", "score": 0.947 },
+        { "tool": "html-table-rescuer", "score": 0.413 }
+      ]
+    },
+    {
+      "id": "pdf",
+      "title": "PDF test set (195 tables from 179 real PDF pages: annual reports, budgets, statistics, rate cards, ...)",
+      "gold": "same LLM jury; table regions come from tablextract's own PDF parser (a bias in our favour)",
+      "per_table": [
+        { "tool": "tablextract", "score": 0.709, "median_s_per_page": 0.04 },
+        { "tool": "Claude Haiku 5.5 (small LLM)", "score": 0.689, "tables_we_win": 83, "tables_they_win": 53, "median_s_per_page": 6.69 },
+        { "tool": "GPT-6 luna (small LLM)", "score": 0.683, "tables_we_win": 81, "tables_they_win": 51, "median_s_per_page": 7.89 },
+        { "tool": "Datalab (Marker API, accurate mode)", "score": 0.515, "tables_we_win": 106, "tables_they_win": 34, "median_s_per_page": 2.23 },
+        { "tool": "AWS Textract (TABLES)", "score": 0.432, "tables_we_win": 119, "tables_they_win": 27, "median_s_per_page": 3.09 },
+        { "tool": "Extend (Parse API)", "score": 0.42, "tables_we_win": 116, "tables_they_win": 28, "median_s_per_page": 3.72 },
+        { "tool": "LlamaParse (agentic_plus tier)", "score": 0.408, "tables_we_win": 114, "tables_they_win": 19, "median_s_per_page": 21.3 },
+        { "tool": "Docling (open source)", "score": 0.397, "tables_we_win": 118, "tables_they_win": 23, "median_s_per_page": 0.84 }
+      ],
+      "pooled": [
+        { "tool": "tablextract", "score": 0.777, "ci": [0.698, 0.845] },
+        { "tool": "Claude Haiku 5.5", "score": 0.691, "ci": [0.615, 0.767] },
+        { "tool": "Datalab", "score": 0.407 },
+        { "tool": "AWS Textract", "score": 0.441 },
+        { "tool": "LlamaParse", "score": 0.366 },
+        { "tool": "Extend", "score": 0.364 }
+      ],
+      "flagship_subset_84_tables_per_table": [
+        { "tool": "tablextract", "score": 0.765 },
+        { "tool": "GPT-6.3 astra (flagship)", "score": 0.728 },
+        { "tool": "Gemini helium", "score": 0.725 },
+        { "tool": "Claude Opus 5.6 (flagship)", "score": 0.713 },
+        { "tool": "Gemini 4 argon (flagship)", "score": 0.658 }
+      ],
+      "note": "Vendors read cells well but return raw grids; this test scores finished records (headers, row labels, sections). With section names ignored the gap stays: tablextract 0.767 vs vendors 0.46-0.61. LLMs and vendors were given the same page; LLMs also got a crop of the table region."
+    },
+    {
+      "id": "icdar2013",
+      "title": "ICDAR 2013 table competition (152 tables), cell structure",
+      "gold": "human-made, independent",
+      "structure": [
+        { "tool": "LlamaParse", "score": 0.975 },
+        { "tool": "Datalab", "score": 0.969 },
+        { "tool": "Extend", "score": 0.965 },
+        { "tool": "AWS Textract", "score": 0.953 },
+        { "tool": "Docling", "score": 0.949 },
+        { "tool": "tablextract", "score": 0.886 }
+      ],
+      "note": "A loss: dedicated document models recover raw cell structure better."
+    },
+    {
+      "id": "structure-datasets",
+      "title": "Other PDF structure datasets (300-table samples), cell structure",
+      "gold": "datasets' own answer keys; the best competitor (Table Transformer) was trained on them",
+      "structure": [
+        { "dataset": "FinTabNet", "tablextract": 0.795, "best": { "tool": "Table Transformer (TATR)", "score": 0.971 } },
+        { "dataset": "PubTables-1M", "tablextract": 0.826, "best": { "tool": "Table Transformer (TATR)", "score": 0.976 } },
+        { "dataset": "SciTSR", "tablextract": 0.947, "best": { "tool": "camelot (stream)", "score": 0.968 } }
+      ]
+    }
+  ],
+  "weak_spots": [
+    "HTML government statistics pages: 0.557 pooled vs tabulate-html 0.973, almost entirely 3 near-identical file-list tables from one site (rbi.org.in) that it reads as data; 17 of 21 tables score 0.96-1.0",
+    "PDF clinical tables 0.40 (vs Claude Haiku 0.87), PDF timetables 0.70 (vs 0.98)",
+    "Recognising layout (non-data) tables in PDFs: finds 31% of them",
+    "Median PDF speed: Tabula (8 ms) and Camelot are faster at raw extraction, without the record output"
+  ],
+  "biases": [
+    "The flagship LLMs that compete on the HTML, rescuer and PDF test sets also made those answer keys (favours them).",
+    "The answer keys use tablextract's output conventions and the score requires exact row labels (favours tablextract; LLMs that tidy text lose points).",
+    "PDF test-set table regions come from tablextract's own PDF parser (favours tablextract).",
+    "HiTab, ICDAR 2013, FinTabNet, PubTables-1M and SciTSR use independent answer keys."
+  ]
+}
