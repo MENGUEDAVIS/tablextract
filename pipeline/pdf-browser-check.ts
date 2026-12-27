@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -12,11 +12,11 @@ import { extractPdf } from '../src/pdf/extract.ts'
 // The browser gets the repo's (patched) node_modules/pdfjs-dist, or --pdfjs-dir (e.g. a stock install, which
 // src/pdf/pdfjsPatch.ts patches at load time); Node always uses the repo's. models/cursed.bin; esbuild via npx.
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const CHROME = process.env.CHROME_BIN ?? (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome')
 const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const maxPages = Number(flag('--max-pages') ?? 5)
-const pdfFile = resolve(args[0] ?? 'data/pdf/pubtables/PMC6021235.pdf')
+const pdfFile = realpathSync(resolve(args[0] ?? 'data/pdf/pubtables/PMC6021235.pdf'))
 const pdfjsDir = resolve(flag('--pdfjs-dir') ?? 'node_modules/pdfjs-dist')
 const dir = join(process.env.TMPDIR ?? tmpdir(), `pdf-browser-check-${process.pid}`)
 mkdirSync(dir, { recursive: true })
@@ -52,6 +52,28 @@ try {
 </script>`
 writeFileSync(join(dir, 'index.html'), page)
 
+const trusted = new Map<string, string>()
+const addTrusted = (url: string, file: string) => {
+	const stat = lstatSync(file, { throwIfNoEntry: false })
+	if (stat?.isFile() && !stat.isSymbolicLink()) trusted.set(url, file)
+}
+const addTree = (base: string, urlBase: string) => {
+	if (!lstatSync(base).isDirectory() || lstatSync(base).isSymbolicLink()) return
+	for (const entry of readdirSync(base, { withFileTypes: true })) {
+		const file = join(base, entry.name), url = `${urlBase}/${entry.name}`
+		if (entry.isDirectory()) addTree(file, url)
+		else if (entry.isFile() && !entry.isSymbolicLink()) trusted.set(url, file)
+	}
+}
+addTrusted('/', join(dir, 'index.html'))
+addTrusted('/driver.js', join(dir, 'driver.js'))
+addTrusted('/model.bin', resolve('models/cursed.bin'))
+addTrusted('/doc.pdf', pdfFile)
+for (const [subtree, urlBase] of [['legacy/build', '/pdfjs/build'], ['cmaps', '/pdfjs/cmaps'], ['standard_fonts', '/pdfjs/standard_fonts'], ['wasm', '/pdfjs/wasm']] as const) {
+	const base = join(pdfjsDir, subtree)
+	if (existsSync(base)) addTree(base, urlBase)
+}
+
 const types: Record<string, string> = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html' }
 const result = await new Promise<any>((done) => {
 	const server = createServer((q, r) => {
@@ -61,10 +83,10 @@ const result = await new Promise<any>((done) => {
 			q.on('end', () => { r.end(); done(JSON.parse(Buffer.concat(chunks).toString('utf8'))); chrome.kill('SIGKILL'); server.close() })
 			return
 		}
-		const url = decodeURIComponent((q.url ?? '/').split('?')[0])
-		const file = url === '/' ? join(dir, 'index.html') : url === '/doc.pdf' ? pdfFile : url === '/model.bin' ? resolve('models/cursed.bin')
-			: url.startsWith('/pdfjs/build/') ? join(pdfjsDir, 'legacy', url.slice('/pdfjs/'.length)) : url.startsWith('/pdfjs/') ? join(pdfjsDir, url.slice('/pdfjs/'.length)) : join(dir, url)
-		if (!existsSync(file)) { r.statusCode = 404; return r.end() }
+		let url: string
+		try { url = decodeURIComponent((q.url ?? '/').split('?')[0]) } catch { r.statusCode = 400; return r.end() }
+		const file = trusted.get(url)
+		if (!file) { r.statusCode = 404; return r.end() }
 		r.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream')
 		r.end(readFileSync(file))
 	})

@@ -330,14 +330,15 @@ export function assemble(grid: Grid, labels: LabelsLike, opts: AssembleOptions =
 			if (!t) continue
 			if (r < topLimit && caption === null && !UNITS_NOTE.test(t)) { caption = t; continue }
 			const mid = r > firstBody || (headerRows.length > 0 && r > headerRows[headerRows.length - 1])
-			if (mid && nextBodyLevel(r) > lv) { popTo(lv); stack.push({ level: lv, text: t.replace(/\s*:$/, '') }); continue }
+			if (mid && nextBodyLevel(r) > lv) { popTo(lv); stack.push({ level: lv, text: t.endsWith(':') ? t.slice(0, -1).trimEnd() : t }); continue }
 			if (mid) popTo(lv)
 			notes.push(t)
 			continue
 		}
 		if (ro === 'section') {
 			popTo(lv)
-			const t = rowText(r).replace(/\s*:$/, '')
+			const raw = rowText(r)
+			const t = raw.endsWith(':') ? raw.slice(0, -1).trimEnd() : raw
 			if (t) stack.push({ level: lv, text: t })
 			continue
 		}

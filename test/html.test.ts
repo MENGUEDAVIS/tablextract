@@ -130,3 +130,29 @@ test('right-to-left tables come in visual column order with attrs.dir = rtl', ()
 	assert.equal(parseTables(`<div dir="rtl"><div dir="ltr"><table><tr><td>a</td></tr></table></div></div>`)[0].attrs.dir, undefined)
 	assert.equal(parseTables(`<div dir="rtl"><p>x</p></div><table><tr><td>a</td></tr></table>`)[0].attrs.dir, undefined)
 })
+
+test('split table gaps ignore comments in one pass and preserve visible text', () => {
+	assert.equal(parseTables(`<table><tr><th>A</th><th>B</th></tr></table><!-- ${'<'.repeat(100)} --><table><tr><td>1</td><td>2</td></tr></table>`).length, 1)
+	assert.equal(parseTables(`<table><tr><th>A</th><th>B</th></tr></table>visible<table><tr><td>1</td><td>2</td></tr></table>`).length, 2)
+})
+
+test('expand ignores invalid cell coordinates and spans', () => {
+	const g = parseTables('<table><tr><td>ok</td></tr></table>')[0]
+	g.cells.push({ ...g.cells[0], row: Number.NaN, col: 0 })
+	assert.deepEqual(expand(g).map((r) => r.map((c) => c?.text ?? null)), [['ok']])
+})
+
+test('quoted comment opener in a gap does not hide following visible text', () => {
+	const tables = parseTables(`<table><tr><th>A</th><th>B</th></tr></table><span title="<!--">Separate results</span><table><tr><td>1</td><td>2</td></tr></table>`)
+	assert.equal(tables.length, 2)
+})
+
+test('expand rejects string, negative, and invalid spans without overwriting valid cells', () => {
+	const g = parseTables('<table><tr><td>valid</td></tr></table>')[0]
+	for (const [row, col, rowSpan, colSpan, text] of [['0', 0, 1, 1, 'string'], [-1, 0, 1, 1, 'negative'], [0, 0, 0, 1, 'zero-span'], [0, 0, 1, 'x', 'string-span']] as any[]) g.cells.push({ ...g.cells[0], row, col, rowSpan, colSpan, text })
+	assert.deepEqual(expand(g).map((r) => r.map((c) => c?.text ?? null)), [['valid']])
+})
+
+test('literal less-than text between split tables prevents joining', () => {
+	assert.equal(parseTables(`<table><tr><th>A</th><th>B</th></tr></table> < 5 participants <table><tr><td>1</td><td>2</td></tr></table>`).length, 2)
+})

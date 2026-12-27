@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { runtimeDiff } from '../scripts/release-plan.mjs'
 
 const fixture = mkdtempSync(join(tmpdir(), 'tablextract-runtime-'))
@@ -35,3 +36,15 @@ assert.deepEqual(decide({ base: '0.1.0', latest: '0.1.0', runtimeChanged: true }
 assert.deepEqual(decide({ base: '0.1.0', latest: '0.1.0', runtimeChanged: true, dryRun: true }), { version: '0.1.1', publish: false, auto: true, explicit: false })
 assert.deepEqual(decide({ base: '0.1.0', latest: '0.1.0', runtimeChanged: false, dryRun: true }), { version: '0.1.1', publish: false, auto: true, explicit: false })
 console.log('release plan semver decisions pass')
+
+// npm README policy rejects repository asset/source links in HTML, Markdown and bare URL forms.
+const readmeFixture = mkdtempSync(join(tmpdir(), 'tablextract-readme-'))
+const readmeScript = fileURLToPath(new URL('../scripts/npm-readme.mjs', import.meta.url))
+const readme = (body) => `<strong>Turn messy tables into JSON</strong>\n## Install\n${body}\n[Full results and limitations]`
+for (const body of ['npm install @context-dot-dev/tablextract\n![x](docs/assets/a.png)', 'npm install @context-dot-dev/tablextract\n[repo](https://github.com/x/y)', 'npm install @context-dot-dev/tablextract\ngithub.com/x/y']) {
+	writeFileSync(join(readmeFixture, 'README.md'), readme(body))
+	assert.throws(() => execFileSync(process.execPath, [readmeScript], { cwd: readmeFixture, stdio: 'pipe' }), /Check npm README links/)
+}
+writeFileSync(join(readmeFixture, 'README.md'), readme('npm install @context-dot-dev/tablextract'))
+execFileSync(process.execPath, [readmeScript], { cwd: readmeFixture })
+rmSync(readmeFixture, { recursive: true, force: true })
