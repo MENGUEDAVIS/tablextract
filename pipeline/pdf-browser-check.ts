@@ -68,9 +68,9 @@ addTrusted('/', join(dir, 'index.html'))
 addTrusted('/driver.js', join(dir, 'driver.js'))
 addTrusted('/model.bin', resolve('models/cursed.bin'))
 addTrusted('/doc.pdf', pdfFile)
-for (const subtree of ['legacy/build', 'cmaps', 'standard_fonts', 'wasm']) {
+for (const [subtree, urlBase] of [['legacy/build', '/pdfjs/build'], ['cmaps', '/pdfjs/cmaps'], ['standard_fonts', '/pdfjs/standard_fonts'], ['wasm', '/pdfjs/wasm']] as const) {
 	const base = join(pdfjsDir, subtree)
-	if (existsSync(base)) addTree(base, `/pdfjs/${subtree}`)
+	if (existsSync(base)) addTree(base, urlBase)
 }
 
 const types: Record<string, string> = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html' }
