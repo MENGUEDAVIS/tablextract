@@ -130,3 +130,13 @@ test('right-to-left tables come in visual column order with attrs.dir = rtl', ()
 	assert.equal(parseTables(`<div dir="rtl"><div dir="ltr"><table><tr><td>a</td></tr></table></div></div>`)[0].attrs.dir, undefined)
 	assert.equal(parseTables(`<div dir="rtl"><p>x</p></div><table><tr><td>a</td></tr></table>`)[0].attrs.dir, undefined)
 })
+
+test('row spans stop at the next tbody even when both groups have the same tag', () => {
+	for (const span of [0, 2, 5]) {
+		for (const close of ['', '</tbody>']) {
+			const m = texts(`<table><tbody><tr><td rowspan="${span}">North</td><td>100</td></tr>
+				<tr><td>200</td></tr>${close}<tbody><tr><td>South</td><td>300</td></tr></tbody></table>`)
+			assert.deepEqual(m, [['North', '100'], ['North', '200'], ['South', '300']])
+		}
+	}
+})
