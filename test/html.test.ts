@@ -130,3 +130,14 @@ test('right-to-left tables come in visual column order with attrs.dir = rtl', ()
 	assert.equal(parseTables(`<div dir="rtl"><div dir="ltr"><table><tr><td>a</td></tr></table></div></div>`)[0].attrs.dir, undefined)
 	assert.equal(parseTables(`<div dir="rtl"><p>x</p></div><table><tr><td>a</td></tr></table>`)[0].attrs.dir, undefined)
 })
+
+test('split table gaps ignore comments in one pass and preserve visible text', () => {
+	assert.equal(parseTables(`<table><tr><th>A</th><th>B</th></tr></table><!-- ${'<'.repeat(100)} --><table><tr><td>1</td><td>2</td></tr></table>`).length, 1)
+	assert.equal(parseTables(`<table><tr><th>A</th><th>B</th></tr></table>visible<table><tr><td>1</td><td>2</td></tr></table>`).length, 2)
+})
+
+test('expand ignores invalid cell coordinates and spans', () => {
+	const g = parseTables('<table><tr><td>ok</td></tr></table>')[0]
+	g.cells.push({ ...g.cells[0], row: Number.NaN, col: 0 })
+	assert.deepEqual(expand(g).map((r) => r.map((c) => c?.text ?? null)), [['ok']])
+})

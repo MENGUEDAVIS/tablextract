@@ -337,7 +337,8 @@ export function assemble(grid: Grid, labels: LabelsLike, opts: AssembleOptions =
 		}
 		if (ro === 'section') {
 			popTo(lv)
-			const t = rowText(r).endsWith(':') ? rowText(r).slice(0, -1).trimEnd() : rowText(r)
+			const raw = rowText(r)
+			const t = raw.endsWith(':') ? raw.slice(0, -1).trimEnd() : raw
 			if (t) stack.push({ level: lv, text: t })
 			continue
 		}

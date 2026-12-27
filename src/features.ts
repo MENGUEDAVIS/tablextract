@@ -80,9 +80,6 @@ const INTL_HEADER = ['name', 'jahr', 'datum', 'land', 'stadt', 'preis', 'betrag'
 	'\u0928\u093e\u092e', '\u0935\u0930\u094d\u0937', '\u0938\u093e\u0932', '\u0924\u093f\u0925\u093f', '\u0926\u093f\u0928\u093e\u0902\u0915', '\u0926\u0947\u0936', '\u0936\u0939\u0930', '\u092e\u0942\u0932\u094d\u092f', '\u0915\u0940\u092e\u0924', '\u0930\u093e\u0936\u093f', '\u0938\u0902\u0916\u094d\u092f\u093e', '\u092e\u093e\u0924\u094d\u0930\u093e', '\u092a\u094d\u0930\u0915\u093e\u0930', '\u0935\u093f\u0935\u0930\u0923', '\u0936\u094d\u0930\u0947\u0923\u0940', '\u0938\u094d\u0925\u093e\u0928', '\u0938\u094d\u0925\u093f\u0924\u093f', '\u0936\u0940\u0930\u094d\u0937\u0915', '\u092a\u0930\u093f\u0923\u093e\u092e', '\u0938\u092e\u092f', '\u0906\u092f\u0941', '\u091c\u0928\u0938\u0902\u0916\u094d\u092f\u093e', '\u0915\u094d\u0937\u0947\u0924\u094d\u0930\u092b\u0932', '\u0915\u094d\u0937\u0947\u0924\u094d\u0930', '\u091f\u0940\u092e', '\u0916\u093f\u0932\u093e\u0921\u093c\u0940']
 const anyOf = (...res: (RegExp | string)[]) => new RegExp(res.map((r) => (typeof r === 'string' ? r : r.source)).join('|'), 'iu')
 
-// CodeQL-safe bounded matching: labels are short table cells, and untrusted input must not drive unbounded regex work.
-const safeTest = (re: RegExp, text: string) => re.test(text.slice(0, 4096))
-
 const TOTAL_WORDS = anyOf(/^(?:sub-?\s?)?totals?\b|^grand total|^net\b|^sum\b|^all\b|^overall\b|^average\b|^avg\b|^mean\b|^median\b|\btotal$|\btotals$/, INTL_TOTAL_RE)
 const NOTE_WORDS = anyOf(/^(?:notes?\b|sources?\b|\*|\u2020|\u2021|\(?[a-z1-9]\)\s|\[\d+\]|footnote|n\.b\.|nb:|data:|figures? in|all figures|amounts? in|\(in (?:thousands|millions|billions)|in (?:thousands|millions|billions)\b|unaudited|see note)/, INTL_NOTE_RE)
 const UNIT_WORDS = anyOf(/\b(?:in (?:thousands|millions|billions)|usd|eur|gbp|per cent|percent|%|\$000|\u00a3000|\u20ac000|000s|units?|kg|km|mph|\u00b0[cf])\b/, INTL_UNIT_RE)
@@ -498,8 +495,8 @@ function rowBase(a: Analysis, r: number): Record<(typeof ROW_BASE)[number], numb
 		meanLen: lenSum / ne, maxLen, longText: longText / ne,
 		capsFrac: caps / ne, titleFrac: title / ne, headerWordFrac: hw / ne,
 		colonEnd: /:\s*$/.test(firstText) ? 1 : 0,
-		totalWord: safeTest(TOTAL_WORDS, firstText) ? 1 : 0,
-		noteWord: safeTest(NOTE_WORDS, firstText) ? 1 : 0,
+		totalWord: TOTAL_WORDS.test(firstText) ? 1 : 0,
+		noteWord: NOTE_WORDS.test(firstText) ? 1 : 0,
 		unitWord: UNIT_WORDS.test(firstText) && firstText.length < 60 ? 1 : 0,
 		indentFirst, alignR: alignR / ne, alignC: alignC / ne,
 		fontScale: fontScale / o, gapAbove,
