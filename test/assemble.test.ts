@@ -341,3 +341,10 @@ test('rtl grids from the html parser assemble in logical order', () => {
 	assert.deepEqual(t.kind === 'data' && t.columns, [['Country'], ['Capital']])
 	assert.deepEqual(t.kind === 'data' && t.records, [{ path: [], cells: { Country: 'Egypt', Capital: 'Cairo' } }])
 })
+
+test('generated column keys skip literal headers regardless of order', () => {
+	assert.deepEqual(columnKeys([['Budget'], ['Budget'], ['Budget (2)']]), ['Budget', 'Budget (3)', 'Budget (2)'])
+	assert.deepEqual(columnKeys([['Budget (2)'], ['Budget'], ['Budget']]), ['Budget (2)', 'Budget', 'Budget (3)'])
+	assert.deepEqual(columnKeys([[], [], ['(2)'], ['(3)']]), ['', '(4)', '(2)', '(3)'])
+	assert.deepEqual(columnKeys([['A', 'B'], ['A > B'], ['A', 'B (2)']]), ['A > B', 'A > B (3)', 'A > B (2)'])
+})
