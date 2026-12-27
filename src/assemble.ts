@@ -161,7 +161,9 @@ export function assemble(grid: Grid, labels: LabelsLike, opts: AssembleOptions =
 			// A header over a prefix may name a blank-headed amount. Keep independently headed currencies.
 			return currency && rowRoles.some((ro, h) => {
 				const head = m[h][k]
-				return ro === 'header' && head?.colSpan === 1 && /\p{L}/u.test(head.text) && (k + 1 === g.nCols || m[h][k + 1]?.text.trim())
+				if (ro !== 'header' || head?.colSpan !== 1 || !/\p{L}/u.test(head.text)) return false
+				// Period labels such as "FY 2024" can sit over a currency prefix.
+				return cellType(head.text) === 'text' && (k + 1 === g.nCols || m[h][k + 1]?.text.trim())
 			})
 		}
 		for (let k = 0; k < g.nCols; k++) {

@@ -379,8 +379,8 @@ test('a grouped amount does not take the currency prefix of a separately dated c
 	assert.deepEqual(t.records[0].cells, { 'Fair value > 2024': '$ 83', '2023': '$61' })
 })
 
-test('a year or a footnote above a currency prefix does not make it a currency column', () => {
-	for (const marker of ['2024', '⁴']) {
+test('a period or a footnote above a currency prefix does not make it a currency column', () => {
+	for (const marker of ['2024', 'FY 2024', 'Q1 2024', '2024 Q4', 'Dec 31, 2024', '⁴']) {
 		const g = grid(`<table><tr><th>Item</th><th>${marker}</th><th>Amount</th></tr>
 			<tr><td>A</td><td>$</td><td>527</td></tr></table>`)
 		const t = data(assemble(g, labels('h0 d0', 'S_d'), { repairSpacers: true }))
