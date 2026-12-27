@@ -456,13 +456,13 @@ export function parseTables(html: string): Grid[] {
 
 type Built = { order: number; grid: Grid; start: number; end: number }
 
-// Returns true for decoded text outside tags and comments. One pass; bounded by the caller before scanning.
+// Returns true for decoded text outside tags and comments. One pass; quoted attributes use the same tag scanner as the parser.
 function hasVisibleGapText(gap: string): boolean {
 	let i = 0
 	while (i < gap.length) {
 		if (gap.startsWith('<!--', i)) { const end = gap.indexOf('-->', i + 4); i = end < 0 ? gap.length : end + 3; continue }
-		if (gap[i] === '<') { const end = gap.indexOf('>', i + 1); i = end < 0 ? gap.length : end + 1; continue }
-		const end = gap.indexOf('<', i)
+		if (gap[i] === '<' && /[!/?A-Za-z]/.test(gap[i + 1] ?? '')) { const end = tagEnd(gap, i + 1); i = end < 0 ? gap.length : end + 1; continue }
+		const end = gap.indexOf('<', i + (gap[i] === '<' ? 1 : 0))
 		if (decodeEntities(gap.slice(i, end < 0 ? gap.length : end)).trim()) return true
 		i = end < 0 ? gap.length : end
 	}
@@ -480,8 +480,9 @@ function joinSplitHeaders(html: string, tables: Built[]): Built[] {
 	for (let k = 0; k < tables.length; k++) {
 		const a = tables[k], b = tables[k + 1]
 		if (!b || b.order !== a.order + 1 || a.grid.depth !== b.grid.depth || b.start < a.end || a.grid.nCols < 2 || a.grid.nCols !== b.grid.nCols || !headerOnly(a.grid) || headerOnly(b.grid)) { out.push(a); continue }
+		if (b.start - a.end > 5000) { out.push(a); continue }
 		const gap = html.slice(a.end, b.start)
-		if (gap.length > 5000 || hasVisibleGapText(gap)) { out.push(a); continue }
+		if (hasVisibleGapText(gap)) { out.push(a); continue }
 		// the body table often repeats the header for column sizing (hidden or emptied): drop those leading rows
 		const rowText = (g: Grid, r: number) => g.cells.filter((c) => c.row === r).map((c) => c.text).join('\u0000')
 		const headTexts = new Set(Array.from({ length: a.grid.nRows }, (_, r) => rowText(a.grid, r)))
@@ -604,7 +605,7 @@ export function expand(grid: Grid): (Cell | null)[][] {
 	for (const c of grid.cells) {
 		if (!Number.isSafeInteger(c.row) || !Number.isSafeInteger(c.col) || !Number.isSafeInteger(c.rowSpan) || !Number.isSafeInteger(c.colSpan) || c.row < 0 || c.col < 0 || c.rowSpan < 1 || c.colSpan < 1) continue
 		const rEnd = Math.min(grid.nRows, c.row + c.rowSpan), cEnd = Math.min(grid.nCols, c.col + c.colSpan)
-		for (let r = c.row; r < rEnd; r++) for (let k = c.col; k < cEnd; k++) m[r][k] = c
+		for (let r = c.row; r < rEnd; r++) m[r]!.fill(c, c.col, cEnd)
 	}
 	return m
 }

@@ -96,3 +96,7 @@ test('wrapped-line and caption features: gapRatio, contJoin, captionLike (T7)', 
 	for (const s of ['Table 5:', 'TABLE 1.', 'Exhibit 3 \u2013 Revenue', 'Tabelle 2', '\u8868 1', 'Table A-1.']) assert.equal(cap(s), 1, s)
 	for (const s of ['Tablespoons', 'Schedule', 'Figures in millions', 'Tables in this report', 'Table in A']) assert.equal(cap(s), 0, s)
 })
+
+test('parseNumber arrow and currency trimming preserves supported forms', () => {
+	for (const [text, value] of [[' ▲ 3.2 ', 3.2], ['3.2 ▼ ', -3.2], [' € $ (1,234)% ', 1234], ['+$ 7 ', 7]] as [string, number][]) assert.equal(parseNumber(text), value, text)
+})

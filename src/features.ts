@@ -96,8 +96,10 @@ export function parseNumber(text: string): number | null {
 	let t = text.trim()
 	if (!t || !/\d/.test(t) || YEARISH.test(t)) return null
 	let flip = false
-	const arrow = /^[\u25b2\u25b3\u2191\u25bc\u25bd\u2193]\s*|\s*[\u25b2\u25b3\u2191\u25bc\u25bd\u2193]$/.exec(t)
-	if (arrow) { flip = /[\u25bc\u25bd\u2193]/.test(arrow[0]); t = t.slice(0, arrow.index) + t.slice(arrow.index + arrow[0].length) }
+	const arrows = new Set(['\u25b2', '\u25b3', '\u2191', '\u25bc', '\u25bd', '\u2193'])
+	const downArrows = new Set(['\u25bc', '\u25bd', '\u2193'])
+	if (arrows.has(t[0]!)) { flip = downArrows.has(t[0]!); t = t.slice(1).trimStart() }
+	else if (arrows.has(t.at(-1)!)) { flip = downArrows.has(t.at(-1)!); t = t.slice(0, -1).trimEnd() }
 	const crdr = /(?<=[\d\s)])(cr|dr)\.?$/i.exec(t)
 	if (crdr) { flip = crdr[1].toLowerCase() === 'dr'; t = t.slice(0, crdr.index).trim() }
 	if (/\d\s?[-\u2212]$/.test(t)) { flip = true; t = t.replace(/\s?[-\u2212]$/, ''); if (YEARISH.test(t)) return null } // "2001-" is a year span
@@ -107,7 +109,12 @@ export function parseNumber(text: string): number | null {
 
 function parseCore(t: string): number | null {
 	const neg = /^\(|^[-\u2212\u2013]/.test(t)
-	let core = t.replace(/^[(\-\u2212\u2013+$\u20ac\u00a3\u00a5\u20b9\s\u00a0]+|[)%\u2030$\u20ac\u00a3\u00a5\s\u00a0]+$/g, '')
+	const prefix = new Set(['(', '-', '\u2212', '\u2013', '+', '$', '\u20ac', '\u00a3', '\u00a5', '\u20b9', ' ', '\u00a0'])
+	const suffix = new Set([')', '%', '\u2030', '$', '\u20ac', '\u00a3', '\u00a5', ' ', '\u00a0'])
+	let start = 0, end = t.length
+	while (start < end && prefix.has(t[start]!)) start++
+	while (end > start && suffix.has(t[end - 1]!)) end--
+	let core = t.slice(start, end)
 	// Thousands separated by spaces or apostrophes: "860 324", "1'234.5"
 	if (/^\d{1,3}(?:[\s\u00a0\u202f\u2009']\d{3})+(?:[.,]\d+)?$/.test(core)) core = core.replace(/[\s\u00a0\u202f\u2009']/g, '')
 	const dot = core.lastIndexOf('.'), comma = core.lastIndexOf(',')

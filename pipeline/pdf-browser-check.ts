@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve, sep } from 'node:path'
+import { extname, join, relative, resolve } from 'node:path'
 import { pdfTables } from '../src/pdf/index.ts'
 import { extractPdf } from '../src/pdf/extract.ts'
 
@@ -52,6 +52,27 @@ try {
 </script>`
 writeFileSync(join(dir, 'index.html'), page)
 
+const trusted = new Map<string, string>()
+const addTrusted = (url: string, file: string) => {
+	const stat = statSync(file, { throwIfNoEntry: false })
+	if (stat?.isFile() && !stat.isSymbolicLink()) trusted.set(url, file)
+}
+const addTree = (base: string, urlBase: string) => {
+	for (const entry of readdirSync(base, { withFileTypes: true })) {
+		const file = join(base, entry.name), url = `${urlBase}/${entry.name}`
+		if (entry.isDirectory()) addTree(file, url)
+		else if (entry.isFile() && !entry.isSymbolicLink()) trusted.set(url, file)
+	}
+}
+addTrusted('/', join(dir, 'index.html'))
+addTrusted('/driver.js', join(dir, 'driver.js'))
+addTrusted('/model.bin', resolve('models/cursed.bin'))
+addTrusted('/doc.pdf', pdfFile)
+for (const subtree of ['legacy/build', 'cmaps', 'standard_fonts', 'wasm']) {
+	const base = join(pdfjsDir, subtree)
+	if (existsSync(base)) addTree(base, `/pdfjs/${subtree}`)
+}
+
 const types: Record<string, string> = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html' }
 const result = await new Promise<any>((done) => {
 	const server = createServer((q, r) => {
@@ -63,13 +84,8 @@ const result = await new Promise<any>((done) => {
 		}
 		let url: string
 		try { url = decodeURIComponent((q.url ?? '/').split('?')[0]) } catch { r.statusCode = 400; return r.end() }
-		const asset = url.startsWith('/pdfjs/build/') ? join(pdfjsDir, 'legacy', url.slice('/pdfjs/'.length))
-			: url.startsWith('/pdfjs/') ? join(pdfjsDir, url.slice('/pdfjs/'.length)) : null
-		const root = asset ? pdfjsDir : dir
-		const candidate = url === '/' ? join(dir, 'index.html') : url === '/doc.pdf' ? pdfFile : url === '/model.bin' ? resolve('models/cursed.bin') : asset ?? join(dir, url)
-		if (!existsSync(candidate)) { r.statusCode = 404; return r.end() }
-		const file = realpathSync(candidate), realRoot = realpathSync(root)
-		if ((url !== '/doc.pdf' && url !== '/model.bin' && !file.startsWith(`${realRoot}${sep}`)) || !statSync(file).isFile()) { r.statusCode = 404; return r.end() }
+		const file = trusted.get(url)
+		if (!file) { r.statusCode = 404; return r.end() }
 		r.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream')
 		r.end(readFileSync(file))
 	})
