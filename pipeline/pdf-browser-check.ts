@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -16,7 +16,7 @@ const CHROME = process.env.CHROME_BIN ?? (existsSync('/Applications/Google Chrom
 const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const maxPages = Number(flag('--max-pages') ?? 5)
-const pdfFile = resolve(args[0] ?? 'data/pdf/pubtables/PMC6021235.pdf')
+const pdfFile = realpathSync(resolve(args[0] ?? 'data/pdf/pubtables/PMC6021235.pdf'))
 const pdfjsDir = resolve(flag('--pdfjs-dir') ?? 'node_modules/pdfjs-dist')
 const dir = join(process.env.TMPDIR ?? tmpdir(), `pdf-browser-check-${process.pid}`)
 mkdirSync(dir, { recursive: true })
