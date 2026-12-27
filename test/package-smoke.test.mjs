@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const root = resolve('.')
-const pack = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: root, encoding: 'utf8' }))[0].filename
+const packed = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: root, encoding: 'utf8' }))[0]
+const pack = packed.filename
+const files = packed.files.map((file) => file.path)
+assert.ok(files.includes('models/cursed.bin'))
+for (const file of files) assert.doesNotMatch(file, /^(docs\/|examples\.html$|test\/|pipeline\/|prompts\/|data\/|.*\.pdf$|.*\.(gif|png|jpg|jpeg)$)/)
 const consumer = mkdtempSync(join(tmpdir(), 'tablextract-package-'))
 
 try {
